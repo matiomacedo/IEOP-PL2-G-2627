@@ -100,6 +100,14 @@
 | | | | | | |
 | **Total da semana** | | | | | |
 
+## Semana 10 (14 a 20 de dezembro)
+
+| Tarefa | M | Gonçalo Costa | Gonçalo Rodrigues | Guilherme Barros | Mário Ferreira |
+|---|---|---|---|---|---|
+| Issues #2 e #3 | | 2h | | | |
+| | | | | | |
+| **Total da semana** | | **2h** | | | |
+
 ---
 
 ## Modelo para novas semanas
@@ -131,4 +139,5 @@ Atualizado pelo M no fim de cada semana. Será usado no relatório final, que de
 | 2 | | 7h | 6h | 5h | 3h45 |
 | 3 | | 4h | 18h45 | 7h15 | 4h05 |
 | 4 | | | | | |
-| **Total acumulado** | | **15h** | **24h45** | **12h15** | **7h50** |
+| 10 | | 2h | | | |
+| **Total acumulado** | | **17h** | **24h45** | **12h15** | **7h50** |
