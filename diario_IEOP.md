@@ -105,8 +105,9 @@
 | Tarefa | M | Gonçalo Costa | Gonçalo Rodrigues | Guilherme Barros | Mário Ferreira |
 |---|---|---|---|---|---|
 | Issues #2 e #3 | | 2h | | | |
+| Issue #17 | | 1h30 | | | |
 | | | | | | |
-| **Total da semana** | | **2h** | | | |
+| **Total da semana** | | **3h30** | | | |
 
 ---
 
@@ -139,5 +140,5 @@ Atualizado pelo M no fim de cada semana. Será usado no relatório final, que de
 | 2 | | 7h | 6h | 5h | 3h45 |
 | 3 | | 4h | 18h45 | 7h15 | 4h05 |
 | 4 | | | | | |
-| 10 | | 2h | | | |
-| **Total acumulado** | | **17h** | **24h45** | **12h15** | **7h50** |
+| 10 | | 3h30 | | | |
+| **Total acumulado** | | **18h30** | **24h45** | **12h15** | **7h50** |

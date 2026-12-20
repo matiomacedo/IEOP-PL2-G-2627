@@ -1,0 +1,258 @@
+{
+  "descricao": "Exemplos de pedidos GraphQL à API do Moloni ON usados pela camada de serviços",
+  "endpoint": "https://api.molonion.pt/v1",
+  "headers": {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer <MOLONI_API_KEY>"
+  },
+  "corpo_do_pedido": {
+    "query": "<query>",
+    "variables": "<variables>"
+  },
+  "ids_da_conta_de_teste": {
+    "companyId": 4849,
+    "documentSetId_faturas_2026": 5832,
+    "customerId_consumidor_final": 415137,
+    "productId_filtro_de_ar": 363517,
+    "productCategoryId_servicos": 25020,
+    "productCategoryId_pecas": 25021,
+    "measurementUnitId_unidade": 25114,
+    "measurementUnitId_horas": 25115,
+    "countryId_portugal": 1,
+    "documentSetId_recibos_2026": 5832,
+    "paymentMethodId_dinheiro": 16417,
+    "paymentMethodId_cartao": 16418,
+    "paymentMethodId_transferencia": 16419,
+    "taxId_iva_normal_23": 26090,
+    "taxId_iva_intermedio_13": 26091,
+    "taxId_iva_reduzido_6": 26092,
+    "productId_deslocacao": 557306,
+    "customerId_cliente_teste_api": 630757,
+    "documentId_fatura_teste_update": 1253830,
+    "recibo_teste": {
+      "documentId": 1253848,
+      "number": 1,
+      "relatedDocumentId": 1253830
+    }
+  },
+  "validado_em": "2026-12-20, Explorer docs.molonion.pt (conta TecAssist - ProjetoIEOP)",
+  "operacoes": [
+    {
+      "operacao": "documentSetsForDocument",
+      "passo_do_processo": "Configuração: série das faturas (documentTypeId 1) e dos recibos (documentTypeId 2)",
+      "query": "query ($companyId: Int!, $documentTypeId: Int!) {\n  documentSetsForDocument(companyId: $companyId, documentTypeId: $documentTypeId) {\n    errors { field msg }\n    data { documentSetId name isDefault }\n  }\n}",
+      "variables": {
+        "companyId": 4849,
+        "documentTypeId": 1
+      },
+      "nota": "Repetir com documentTypeId 2 para a série dos recibos. Série 2026 das faturas: documentSetId 5832.",
+      "resultado": "validado: série 2026, documentSetId 5832 (faturas e recibos)"
+    },
+    {
+      "operacao": "paymentMethods",
+      "passo_do_processo": "Configuração e passo 8: métodos de pagamento para o recibo",
+      "query": "query ($companyId: Int!) {\n  paymentMethods(companyId: $companyId) {\n    errors { field msg }\n    data { paymentMethodId name isDefault }\n  }\n}",
+      "variables": {
+        "companyId": 4849
+      },
+      "nota": "Guardar o paymentMethodId a usar no receiptCreate.",
+      "resultado": "validado: 16417 Dinheiro, 16418 Cartão, 16419 Transferência bancária"
+    },
+    {
+      "operacao": "taxes",
+      "passo_do_processo": "Configuração: taxas de IVA dos artigos",
+      "query": "query ($companyId: Int!) {\n  taxes(companyId: $companyId) {\n    errors { field msg }\n    data { taxId name type value isDefault }\n  }\n}",
+      "variables": {
+        "companyId": 4849
+      },
+      "nota": "Guardar o taxId do IVA a 23%.",
+      "resultado": "validado: 26090 IVA Normal 23%, 26091 Intermédio 13%, 26092 Reduzido 6%"
+    },
+    {
+      "operacao": "productCategories + measurementUnits",
+      "passo_do_processo": "Pré-requisitos do productCreate",
+      "query": "query ($companyId: Int!) {\n  productCategories(companyId: $companyId) {\n    errors { field msg }\n    data { productCategoryId name }\n  }\n  measurementUnits(companyId: $companyId) {\n    errors { field msg }\n    data { measurementUnitId name abbreviation }\n  }\n}",
+      "variables": {
+        "companyId": 4849
+      },
+      "nota": "Guardar um productCategoryId e o measurementUnitId de 'hora' ou 'unidade'.",
+      "resultado": "validado: categoria Serviços 25020, unidade 25114"
+    },
+    {
+      "operacao": "productCreate",
+      "passo_do_processo": "Catálogo de serviços e peças (passo 5)",
+      "query": "mutation ($companyId: Int!, $data: ProductInsert!) {\n  productCreate(companyId: $companyId, data: $data) {\n    errors { field msg }\n    data { productId name reference type price }\n  }\n}",
+      "variables": {
+        "companyId": 4849,
+        "data": {
+          "name": "Deslocação ao cliente",
+          "reference": "SRV-DESLOC-01",
+          "type": 2,
+          "productCategoryId": 25020,
+          "measurementUnitId": 25114,
+          "price": 15.0,
+          "taxes": [
+            {
+              "taxId": 26090,
+              "ordering": 1
+            }
+          ],
+          "productAT": {
+            "productType": "S"
+          }
+        }
+      },
+      "nota": "Trocar os 0 pelos ids das queries anteriores. type 2 = serviço (sem stock); productAT.productType S = Serviços (obrigatório em empresas portuguesas). A reference tem de ser única. taxId 26090 = IVA Normal 23%. Validado no Explorer: productId 557306.",
+      "resultado": "validado: productId 557306"
+    },
+    {
+      "operacao": "productUpdate",
+      "passo_do_processo": "Manutenção do catálogo (ex.: corrigir a taxa de IVA)",
+      "query": "mutation ($companyId: Int!, $data: ProductUpdate!) {\n  productUpdate(companyId: $companyId, data: $data) {\n    errors { field msg }\n    data {\n      productId\n      name\n      taxes { tax { taxId name value } }\n    }\n  }\n}",
+      "variables": {
+        "companyId": 4849,
+        "data": {
+          "productId": 557306,
+          "taxes": [
+            {
+              "taxId": 26090,
+              "ordering": 1
+            }
+          ]
+        }
+      },
+      "nota": "A lista taxes substitui a anterior por inteiro. Na resposta, o taxId está dentro de taxes.tax.",
+      "resultado": "validado: taxa alterada para IVA Normal 23%"
+    },
+    {
+      "operacao": "countries",
+      "passo_do_processo": "Pré-requisito do customerCreate",
+      "query": "query {\n  countries(options: { defaultLanguageId: 2 }) {\n    errors { field msg }\n    data { countryId iso3166_1 }\n  }\n}",
+      "variables": {},
+      "nota": "Guardar o countryId da linha com iso3166_1 = PT. O tipo CountryRead não tem o campo name.",
+      "resultado": "validado: Portugal countryId 1 (iso3166_1 'pt')"
+    },
+    {
+      "operacao": "customerNextNumber",
+      "passo_do_processo": "Passo 2: número livre para o cliente novo",
+      "query": "query ($companyId: Int!) {\n  customerNextNumber(companyId: $companyId) {\n    data\n    errors { field msg }\n  }\n}",
+      "variables": {
+        "companyId": 4849
+      },
+      "nota": "",
+      "resultado": "validado: '3'"
+    },
+    {
+      "operacao": "customerCreate",
+      "passo_do_processo": "Passo 2: criar cliente que não existe",
+      "query": "mutation ($companyId: Int!, $data: CustomerInsert!) {\n  customerCreate(companyId: $companyId, data: $data) {\n    errors { field msg }\n    data { customerId number name vat }\n  }\n}",
+      "variables": {
+        "companyId": 4849,
+        "data": {
+          "number": "3",
+          "name": "Cliente Teste API",
+          "vat": "123456789",
+          "email": "cliente.teste@exemplo.pt",
+          "countryId": 1,
+          "languageId": 1,
+          "address": "Rua Exemplo, 10",
+          "city": "Viana do Castelo",
+          "zipCode": "4900-000"
+        }
+      },
+      "nota": "countryId e languageId são obrigatórios. Se o input não se chamar CustomerInsert, o Explorer indica o nome certo. Validado no Explorer: customerId 630757.",
+      "resultado": "validado: customerId 630757"
+    },
+    {
+      "operacao": "invoiceCreate (rascunho)",
+      "passo_do_processo": "Passo 7: fatura em rascunho, antes do invoiceUpdate",
+      "query": "mutation ($companyId: Int!, $data: InvoiceInsert!) {\n  invoiceCreate(companyId: $companyId, data: $data) {\n    errors { field msg }\n    data { documentId number status totalValue }\n  }\n}",
+      "variables": {
+        "companyId": 4849,
+        "data": {
+          "documentSetId": 5832,
+          "customerId": 415137,
+          "date": "2026-12-20T15:00:00.000Z",
+          "expirationDate": "2027-01-19",
+          "status": 0,
+          "ourReference": "TESTE-UPDATE-01",
+          "products": [
+            {
+              "productId": 363517,
+              "qty": 1,
+              "ordering": 1
+            }
+          ]
+        }
+      },
+      "nota": "status 0 = rascunho, pode ser alterado ou apagado. Validado no Explorer: documentId 1253830, totalValue 14.76.",
+      "resultado": "validado: documentId 1253830, status 0, totalValue 14.76"
+    },
+    {
+      "operacao": "invoiceUpdate",
+      "passo_do_processo": "Passo 7: alterar o rascunho e finalizar",
+      "query": "mutation ($companyId: Int!, $data: InvoiceUpdate!) {\n  invoiceUpdate(companyId: $companyId, data: $data) {\n    errors { field msg }\n    data { documentId number status notes totalValue }\n  }\n}",
+      "variables": {
+        "companyId": 4849,
+        "data": {
+          "documentId": 1253830,
+          "notes": "Intervenção TESTE-UPDATE-01",
+          "status": 1
+        }
+      },
+      "nota": "documentId do rascunho anterior. Nome do input e campos a confirmar no Explorer (autocompletar). Com status 1 a fatura fica definitiva.",
+      "resultado": "validado: status 1, number 3, totalValue 14.76"
+    },
+    {
+      "operacao": "invoiceGetPDF",
+      "passo_do_processo": "Passo 7: pedir a geração do PDF",
+      "query": "mutation ($companyId: Int!, $documentId: Int!) {\n  invoiceGetPDF(companyId: $companyId, documentId: $documentId)\n}",
+      "variables": {
+        "companyId": 4849,
+        "documentId": 1253830
+      },
+      "nota": "Devolve true se o pedido ficou em fila. Só funciona com faturas finalizadas.",
+      "resultado": "validado: devolve true"
+    },
+    {
+      "operacao": "invoiceGetPDFToken",
+      "passo_do_processo": "Passo 7: token de download do PDF",
+      "query": "query ($documentId: Int!) {\n  invoiceGetPDFToken(documentId: $documentId) {\n    errors { field msg }\n    data { token path filename }\n  }\n}",
+      "variables": {
+        "documentId": 1253830
+      },
+      "nota": "Só aceita documentId (sem companyId). Se vier erro, o PDF ainda não está pronto: repetir passados uns segundos. Download: https://mediaapi.moloni.org{path}?jwt={token} (o token expira em cerca de 10 segundos).",
+      "resultado": "validado: filename tecassistprojetoieop_Fatura_2026-3.pdf"
+    },
+    {
+      "operacao": "receiptCreate",
+      "passo_do_processo": "Passo 8: registar o pagamento da fatura",
+      "query": "mutation ($companyId: Int!, $data: ReceiptInsert!) {\n  receiptCreate(companyId: $companyId, data: $data) {\n    errors { field msg }\n    data { documentId number status totalValue }\n  }\n}",
+      "variables": {
+        "companyId": 4849,
+        "data": {
+          "documentSetId": 5832,
+          "customerId": 415137,
+          "date": "2026-12-20T15:41:00.000Z",
+          "totalValue": 14.76,
+          "status": 1,
+          "relatedWith": [
+            {
+              "relatedDocumentId": 1253830,
+              "value": 14.76
+            }
+          ],
+          "payments": [
+            {
+              "paymentMethodId": 16419,
+              "value": 14.76,
+              "date": "2026-12-20T15:41:00.000Z"
+            }
+          ]
+        }
+      },
+      "nota": "documentSetId da série dos recibos; relatedDocumentId = documentId da fatura finalizada; os três valores = totalValue da fatura. totalValue tem de ser igual à soma de relatedWith.value.",
+      "resultado": "validado: recibo n.º 1 (série 2026), documentId 1253848, status 1, totalValue 14.76, liquida a fatura 1253830"
+    }
+  ]
+}
