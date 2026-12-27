@@ -32,7 +32,7 @@ A Services Layer e o alerta correm na mesma instância n8n. Se esta estiver em b
 | `Relatorio_Intermedio_IEOP_Grupo_G.pdf` | Relatório intermédio entregue |
 | `IPVC-EI-Apresentacao-IEOP-Grupo-G.pptx` | Apresentação da entrega intermédia |
 
-O relatório intermédio, a apresentação e `services-layer/docs/` descrevem a versão anterior da Services Layer, em Node.js e Express, disponível no histórico do repositório.
+O relatório intermédio e a apresentação descrevem a versão anterior da Services Layer, em Node.js e Express, disponível no histórico do repositório.
 
 ## Estado atual
 
