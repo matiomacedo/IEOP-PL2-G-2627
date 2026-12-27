@@ -1,0 +1,739 @@
+{
+  "id": "SLapiFaturaPdf01",
+  "name": "API - GET /api/faturas/pdf",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "7dddf7c9-3304-5b54-9560-1ad9a36250f0",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "faturas/pdf",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SLchaveInterna01",
+          "name": "Services Layer X-API-Key"
+        }
+      },
+      "id": "a6a906fd-1d70-5758-8ac7-e9e27ef33628",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst inteiro = (v) => Number.isSafeInteger(v) && v > 0 && v <= 2147483647;\nconst documentId = Number($input.first().json.query.id);\nif (!inteiro(documentId)) return recusar(400, \"PEDIDO_INVALIDO\", \"O identificador da fatura deve ser um número inteiro positivo.\");\nreturn [{ json: { query: `\n  query ($companyId: Int!, $documentId: Int!) {\n    invoice(companyId: $companyId, documentId: $documentId) {\n      errors { field msg }\n      data { documentId number status nullified date expirationDate totalValue taxesValue reconciledValue remainingReconciledValue customerId entityName ourReference }\n    }\n  }`, variables: { documentId } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Validar pedido",
+      "id": "8548986b-65ac-5970-85d9-28992738599d",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Pedido válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "25681277-b276-59b7-80f8-17fe8470d841",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fe6fae32-c714-5feb-a542-69953dc9d144",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Obter fatura",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "1f4e63c0-a64d-500a-9727-1a2a85710e47",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível obter o PDF da fatura.\");\nconst fatura = r.data.invoice?.data;\nif (fatura === undefined) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\nif (!fatura) return recusar(404, \"FATURA_INEXISTENTE\", \"Fatura não encontrada.\");\nif (fatura.status !== 1) return recusar(409, \"FATURA_NAO_FINALIZADA\", \"Só é possível obter o PDF de uma fatura finalizada.\");\nreturn [{ json: { query: `\n  mutation ($companyId: Int!, $documentId: Int!) {\n    invoiceGetPDF(companyId: $companyId, documentId: $documentId)\n  }`, variables: { documentId: fatura.documentId } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Preparar PDF",
+      "id": "00936b9a-ebab-578a-bff0-3ef70531b845",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Gerar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d43d7db4-02a6-5965-bf7b-8593bc479c2d",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c69e076c-3795-5e59-b874-5f546b94a82b",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Gerar PDF",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c4349c8f-409f-5c35-a15a-d8dd7dbc63ff",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível obter o PDF da fatura.\");\nif (r.data.invoiceGetPDF !== true) return recusar(502, \"MOLONI_OPERACAO\", \"O Moloni ON recusou gerar o PDF da fatura.\");\nconst { documentId } = $(\"Preparar PDF\").first().json.variables;\nreturn [{ json: { query: `\n  query ($documentId: Int!) {\n    invoiceGetPDFToken(documentId: $documentId) { errors { field msg } data { token path filename } }\n  }`, variables: { documentId } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Preparar token",
+      "id": "afd66e22-0511-5be7-ada8-6de2575421a6",
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "name": "Pedir token?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "73024180-3a4a-515a-8f3a-25d123566def",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fbe93614-ccf6-544c-a67d-f9626a28338d",
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Obter token",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a73ed5be-711f-5e70-bcb9-0cfbb9d29089",
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nconst ficheiro = r.ok ? r.data.invoiceGetPDFToken?.data : null;\nif (ficheiro?.token && ficheiro.path?.startsWith(\"/\")) {\n  return [{ json: { url: `https://mediaapi.moloni.org${ficheiro.path}?jwt=${encodeURIComponent(ficheiro.token)}`, nome: ficheiro.filename } }];\n}\n// Enquanto o PDF está a ser gerado, o Moloni ON devolve um erro da operação.\nif (!r.ok && ![\"VALIDACAO\", \"OPERACAO\"].includes(r.tipo)) return falhar(r, \"Não foi possível obter o PDF da fatura.\");\nif ($runIndex >= 9) return recusar(503, \"PDF_NAO_PRONTO\", \"O PDF ainda está a ser gerado. Tente novamente dentro de alguns segundos.\");\nreturn [{ json: { repetir: true, ...$(\"Preparar token\").first().json } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Verificar token",
+      "id": "daecd010-b3f1-514a-b858-2fe61f33a7d3",
+      "position": [
+        2400,
+        0
+      ]
+    },
+    {
+      "name": "Token ou nova tentativa?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "81465f04-0e57-5324-accb-1ae133b2131e",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fb08d1bd-e237-5d3b-8c49-e3c9d8bfe247",
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "name": "Repetir?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e71bf46d-e75f-5259-930e-c5b4510fc5fd",
+              "leftValue": "={{ $json.repetir === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1c525d9d-eb97-59be-a34c-15b07699c076",
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "webhookId": "d464c6ab-c858-5cd3-ae0e-f4a93471211b",
+      "name": "Esperar 2 segundos",
+      "id": "10397a41-0df4-5693-a124-88def0202351",
+      "position": [
+        3120,
+        -200
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "name": "Descarregar PDF",
+      "id": "f4756327-de25-5020-9b13-dfc9800a63e6",
+      "position": [
+        3360,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "binary",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/pdf"
+              },
+              {
+                "name": "Content-Disposition",
+                "value": "=inline; filename=\"{{ $('Verificar token').last().json.nome.replace(/[^\\w.-]/g, '_') }}\""
+              }
+            ]
+          }
+        }
+      },
+      "name": "Responder PDF",
+      "id": "c3ad4c97-ac4e-5fa9-addb-d3ce44ec5713",
+      "position": [
+        3600,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return [{ json: { estado: 502, corpo: { erro: \"Não foi possível descarregar o PDF da fatura.\", codigo: \"MOLONI_COMUNICACAO\" } } }];"
+      },
+      "name": "Falha no download",
+      "id": "afc4d543-1146-5b55-8e8b-3728e3936d67",
+      "position": [
+        3840,
+        200
+      ]
+    },
+    {
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {
+          "responseCode": "={{ $json.estado }}"
+        }
+      },
+      "id": "35fe2000-22fa-5b00-93a4-2da4ebaa498d",
+      "position": [
+        4080,
+        0
+      ]
+    },
+    {
+      "name": "Erro interno",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ erro: \"Ocorreu um erro interno no servidor.\", codigo: \"ERRO_INTERNO\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "6c940301-67bc-5954-a10b-38e0a7768b5b",
+      "position": [
+        4320,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Pedido válido?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido válido?": {
+      "main": [
+        [
+          {
+            "node": "Obter fatura",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter fatura": {
+      "main": [
+        [
+          {
+            "node": "Preparar PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar PDF": {
+      "main": [
+        [
+          {
+            "node": "Gerar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar?": {
+      "main": [
+        [
+          {
+            "node": "Gerar PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar PDF": {
+      "main": [
+        [
+          {
+            "node": "Preparar token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar token": {
+      "main": [
+        [
+          {
+            "node": "Pedir token?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir token?": {
+      "main": [
+        [
+          {
+            "node": "Obter token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter token": {
+      "main": [
+        [
+          {
+            "node": "Verificar token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar token": {
+      "main": [
+        [
+          {
+            "node": "Token ou nova tentativa?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token ou nova tentativa?": {
+      "main": [
+        [
+          {
+            "node": "Repetir?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repetir?": {
+      "main": [
+        [
+          {
+            "node": "Esperar 2 segundos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Descarregar PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 2 segundos": {
+      "main": [
+        [
+          {
+            "node": "Obter token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descarregar PDF": {
+      "main": [
+        [
+          {
+            "node": "Responder PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Falha no download",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Falha no download": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
+  },
+  "pinData": {},
+  "versionId": "9c4d5e6b-ef6c-5a99-85a7-cd52a56509df"
+}

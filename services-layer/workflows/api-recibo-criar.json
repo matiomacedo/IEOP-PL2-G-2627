@@ -1,0 +1,386 @@
+{
+  "id": "SLapiRecibo00001",
+  "name": "API - POST /api/recibos",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "7ae19981-8aed-5b38-be4c-9d025843d75e",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "recibos",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SLchaveInterna01",
+          "name": "Services Layer X-API-Key"
+        }
+      },
+      "id": "747968f0-1af3-5856-addf-28856f72ba20",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst inteiro = (v) => Number.isSafeInteger(v) && v > 0 && v <= 2147483647;\nconst { documentId } = $input.first().json.body ?? {};\nif (!inteiro(documentId)) return recusar(400, \"PEDIDO_INVALIDO\", \"O campo documentId deve ser um número inteiro positivo.\");\nconst { metodo, valor } = $input.first().json.body;\nif (typeof metodo !== \"string\" || !metodo.trim()) return recusar(400, \"PEDIDO_INVALIDO\", \"O campo metodo é obrigatório.\");\nif (valor !== undefined && valor !== null && (typeof valor !== \"number\" || !(valor > 0))) {\n  return recusar(400, \"PEDIDO_INVALIDO\", \"O campo valor deve ser um número maior que zero.\");\n}\nreturn [{ json: { metodo: metodo.trim(), valor: valor ?? null, query: `\n  query ($companyId: Int!, $documentId: Int!) {\n    invoice(companyId: $companyId, documentId: $documentId) {\n      errors { field msg }\n      data { documentId number status nullified date expirationDate totalValue taxesValue reconciledValue remainingReconciledValue customerId entityName ourReference }\n    }\n    paymentMethods(companyId: $companyId) { errors { field msg } data { paymentMethodId name } }\n    documentSetsForDocument(companyId: $companyId, documentTypeId: 2) { errors { field msg } data { documentSetId isDefault } }\n  }`, variables: { documentId } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Validar pedido",
+      "id": "6d38fdb2-2038-544d-80d6-9957d7992f9e",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Pedido válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e0c60253-9772-5354-9c7c-37a0fb18c3bd",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cb9ba20f-2828-50e9-8048-a814a144d7fa",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Obter fatura",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "3481b791-5a87-5423-be31-957cfb96db95",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível criar o recibo.\");\nconst fatura = r.data.invoice?.data;\nif (fatura === undefined) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\nif (!fatura) return recusar(404, \"FATURA_INEXISTENTE\", \"Fatura não encontrada.\");\nconst pedido = $(\"Validar pedido\").first().json;\nconst metodos = r.data.paymentMethods?.data;\nconst series = r.data.documentSetsForDocument?.data;\nif (!Array.isArray(metodos) || !series?.length) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\n\nconst metodo = metodos.find((m) => m.name.toLowerCase() === pedido.metodo.toLowerCase());\nif (!metodo) return recusar(400, \"METODO_INVALIDO\", `Método de pagamento inválido. Valores aceites: ${metodos.map((m) => m.name).join(\", \")}.`);\nif (fatura.nullified) return recusar(409, \"FATURA_CANCELADA\", \"A fatura está cancelada.\");\nif (fatura.status !== 1) return recusar(409, \"FATURA_NAO_FINALIZADA\", \"Só é possível criar o recibo de uma fatura finalizada.\");\n\nconst emFalta = Math.round((fatura.totalValue - fatura.reconciledValue) * 100) / 100;\nif (emFalta <= 0) return recusar(409, \"FATURA_JA_PAGA\", \"A fatura já está paga.\");\nconst valor = Math.round((pedido.valor ?? emFalta) * 100) / 100;\nif (valor <= 0 || valor > emFalta) return recusar(400, \"VALOR_INVALIDO\", `O valor deve ser superior a zero e não pode exceder o que falta pagar (${emFalta.toFixed(2)} €).`);\n\nconst date = new Date().toISOString();\nreturn [{ json: { valor, emFalta, metodo: metodo.name, documentId: fatura.documentId, query: `\n  mutation ($companyId: Int!, $data: ReceiptInsert!) {\n    receiptCreate(companyId: $companyId, data: $data) {\n      errors { field msg }\n      data { documentId number date status totalValue }\n    }\n  }`, variables: { data: {\n    documentSetId: (series.find((s) => s.isDefault) ?? series[0]).documentSetId,\n    customerId: fatura.customerId,\n    date,\n    totalValue: valor,\n    status: 1,\n    relatedWith: [{ relatedDocumentId: fatura.documentId, value: valor }],\n    payments: [{ paymentMethodId: metodo.paymentMethodId, value: valor, date }],\n  } } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Preparar recibo",
+      "id": "8a62c1d5-4e7c-5195-832e-44695b9c2817",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Criar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d57e874e-5bde-5dcb-8065-48ad0bf13c9b",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9c50a75b-50e8-5b11-aa1d-a67311d435db",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Criar recibo",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "77e9f65f-f3d3-5e18-8e82-5f3a04dee102",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível criar o recibo.\");\nconst recibo = r.data.receiptCreate?.data;\nif (!recibo?.documentId) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\nconst pedido = $(\"Preparar recibo\").first().json;\nreturn [{ json: { estado: 201, corpo: {\n  documentId: recibo.documentId,\n  numero: recibo.number,\n  data: recibo.date,\n  valor: recibo.totalValue,\n  metodo: pedido.metodo,\n  faturaDocumentId: pedido.documentId,\n  estadoFatura: pedido.valor < pedido.emFalta ? \"Finalizada\" : \"Paga\",\n} } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Formatar resposta",
+      "id": "2134dbca-e6f0-5436-a3a5-1883ebc896e3",
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {
+          "responseCode": "={{ $json.estado }}"
+        }
+      },
+      "id": "3bd7f007-22e8-5916-a24f-9fb2794c6e37",
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "name": "Erro interno",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ erro: \"Ocorreu um erro interno no servidor.\", codigo: \"ERRO_INTERNO\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "77939632-bda8-5ba1-9029-81f5cde49412",
+      "position": [
+        2160,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Pedido válido?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido válido?": {
+      "main": [
+        [
+          {
+            "node": "Obter fatura",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter fatura": {
+      "main": [
+        [
+          {
+            "node": "Preparar recibo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar recibo": {
+      "main": [
+        [
+          {
+            "node": "Criar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar?": {
+      "main": [
+        [
+          {
+            "node": "Criar recibo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar recibo": {
+      "main": [
+        [
+          {
+            "node": "Formatar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
+  },
+  "pinData": {},
+  "versionId": "35795d99-bf1e-51e2-82ba-434e308cd871"
+}

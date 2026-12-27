@@ -1,0 +1,16 @@
+# n8n neste computador, para criar o proprietário, importar os workflows e testar.
+# Usa a mesma base de dados que o Render: não ter os dois ligados ao mesmo tempo.
+name: services-layer
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.46.4
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      DB_POSTGRESDB_SSL_CA_FILE: /certs/supabase-ca.crt
+    volumes:
+      - ./supabase-ca.crt:/certs/supabase-ca.crt:ro
+    ports:
+      - "127.0.0.1:5678:5678"

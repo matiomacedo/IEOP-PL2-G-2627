@@ -1,0 +1,201 @@
+{
+  "id": "SLapiVencidas001",
+  "name": "API - GET /api/faturas/vencidas",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "091bb506-d42d-523d-b92a-d6cefcd9d4c8",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "faturas/vencidas",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SLchaveInterna01",
+          "name": "Services Layer X-API-Key"
+        }
+      },
+      "id": "070e741d-48db-5bba-90c7-c3b9f2e5c38b",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const hoje = DateTime.now().setZone(\"Europe/Lisbon\").toISODate();\nreturn [{ json: { query: `\n  query ($companyId: Int!, $hoje: String!) {\n    invoices(companyId: $companyId, options: {\n      filter: [\n        { field: status, comparison: eq, value: \"1\" }\n        { field: remainingReconciledValue, comparison: gt, value: \"0\" }\n        { field: expirationDate, comparison: lt, value: $hoje }\n      ]\n      order: { field: expirationDate, sort: ASC }\n      pagination: { page: 1, qty: 50 }\n    }) {\n      errors { field msg }\n      data { documentId number status nullified date expirationDate totalValue taxesValue reconciledValue remainingReconciledValue customerId entityName ourReference }\n    }\n  }`, variables: { hoje } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Preparar consulta",
+      "id": "fdda4f2d-f6a2-59e2-bf24-a7dc41cfabc0",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Obter faturas",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c87e27d1-480b-5ec3-af8f-67b9ad080306",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst arredondar = (valor) => Math.round((valor ?? 0) * 100) / 100;\nfunction formatarFatura(f) {\n  let estado = \"Rascunho\";\n  if (f.nullified) estado = \"Cancelada\";\n  else if (f.status === 1) estado = f.remainingReconciledValue > 0 ? \"Finalizada\" : \"Paga\";\n  return {\n    documentId: f.documentId,\n    // O número de um rascunho é provisório.\n    numero: f.status === 1 ? f.number : null,\n    estado,\n    referencia: f.ourReference,\n    customerId: f.customerId,\n    cliente: f.entityName,\n    dataEmissao: f.date,\n    dataVencimento: f.expirationDate,\n    totalSemIVA: arredondar(f.totalValue - f.taxesValue),\n    totalIVA: arredondar(f.taxesValue),\n    totalComIVA: arredondar(f.totalValue),\n    valorPago: arredondar(f.reconciledValue),\n    valorEmFalta: arredondar(f.totalValue - f.reconciledValue),\n  };\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível consultar as faturas vencidas.\");\nconst lista = r.data.invoices?.data;\nif (!Array.isArray(lista)) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\nconst faturas = lista.filter((f) => !f.nullified).map(formatarFatura);\nreturn [{ json: { estado: 200, corpo: { total: faturas.length, faturas } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Formatar resposta",
+      "id": "911ec355-9cc8-5a0d-b1b8-b505ddf1dd9d",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {
+          "responseCode": "={{ $json.estado }}"
+        }
+      },
+      "id": "cc5ccfca-9c38-50e0-81da-c8b3c03fb452",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Erro interno",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ erro: \"Ocorreu um erro interno no servidor.\", codigo: \"ERRO_INTERNO\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "4ad29eb6-6d15-5b14-bba8-1a8e95310048",
+      "position": [
+        1200,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Preparar consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar consulta": {
+      "main": [
+        [
+          {
+            "node": "Obter faturas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter faturas": {
+      "main": [
+        [
+          {
+            "node": "Formatar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
+  },
+  "pinData": {},
+  "versionId": "dd80052d-4208-522f-86d3-c20501d6eecb"
+}

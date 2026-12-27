@@ -2,13 +2,18 @@ openapi: 3.0.3
 
 info:
   title: API de Integração — Gestão de Assistência Técnica
-  version: 1.0.0
+  version: 1.1.0
   description: >
     API REST implementada com workflows n8n para permitir
     a comunicação entre a aplicação Mendix, o workflow de alerta
     de stock e o Moloni ON.
 
 servers:
+  - url: https://{servico}.onrender.com
+    description: Instância partilhada (Render). O endereço é enviado em privado.
+    variables:
+      servico:
+        default: servico
   - url: http://localhost:5678
     description: Instância n8n local de desenvolvimento
 
@@ -198,6 +203,340 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Erro"
+    post:
+      security:
+        - ApiKeyInterna: []
+      summary: Criar cliente
+      description: >
+        Cria um cliente no Moloni ON, depois de confirmar que o NIF ainda não existe.
+      operationId: criarCliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NovoCliente"
+      responses:
+        "201":
+          description: Cliente criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cliente"
+        "400":
+          description: Pedido inválido (PEDIDO_INVALIDO)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "409":
+          description: Já existe um cliente com este NIF (CLIENTE_EXISTENTE). O campo cliente traz os seus dados.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroClienteExistente"
+        "403":
+          $ref: "#/components/responses/ChaveInvalida"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "502":
+          description: Erro na comunicação ou resposta do Moloni ON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+
+  /api/faturas:
+    get:
+      security:
+        - ApiKeyInterna: []
+      summary: Consultar uma fatura
+      description: >
+        Devolve o estado, os totais e o valor em falta de uma fatura.
+      operationId: consultarFatura
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: documentId da fatura.
+          schema:
+            type: integer
+            minimum: 1
+          example: 1253830
+      responses:
+        "200":
+          description: Fatura obtida com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fatura"
+        "400":
+          description: Identificador inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "404":
+          description: Fatura não encontrada (FATURA_INEXISTENTE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "403":
+          $ref: "#/components/responses/ChaveInvalida"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "502":
+          description: Erro na comunicação ou resposta do Moloni ON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+    post:
+      security:
+        - ApiKeyInterna: []
+      summary: Criar ou atualizar o rascunho de uma fatura
+      description: >
+        Cria uma fatura em rascunho. Existe uma fatura por referência: repetir o pedido com a mesma
+        referência atualiza o rascunho em vez de criar outro. O IVA aplicado é o configurado em cada produto.
+      operationId: gravarRascunhoFatura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NovaFatura"
+      responses:
+        "200":
+          description: Rascunho existente atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fatura"
+        "201":
+          description: Rascunho criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fatura"
+        "400":
+          description: Pedido inválido (PEDIDO_INVALIDO)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "409":
+          description: Já existe uma fatura finalizada com esta referência (FATURA_JA_FINALIZADA)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErroFaturaFinalizada"
+        "403":
+          $ref: "#/components/responses/ChaveInvalida"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "502":
+          description: Erro na comunicação ou resposta do Moloni ON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+
+  /api/faturas/finalizar:
+    post:
+      security:
+        - ApiKeyInterna: []
+      summary: Finalizar uma fatura
+      description: >
+        Finaliza um rascunho, com a data do momento, e desconta o stock. É irreversível.
+        Repetir o pedido devolve a fatura já finalizada, sem alterações.
+      operationId: finalizarFatura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IdentificadorFatura"
+      responses:
+        "200":
+          description: Fatura finalizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fatura"
+        "400":
+          description: Pedido inválido (PEDIDO_INVALIDO)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "404":
+          description: Fatura não encontrada (FATURA_INEXISTENTE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "409":
+          description: A fatura está cancelada (FATURA_CANCELADA)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "403":
+          $ref: "#/components/responses/ChaveInvalida"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "502":
+          description: Erro na comunicação ou resposta do Moloni ON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+
+  /api/faturas/vencidas:
+    get:
+      security:
+        - ApiKeyInterna: []
+      summary: Consultar faturas vencidas e por pagar
+      description: >
+        Faturas finalizadas, com valor em falta e data de vencimento anterior a hoje (máximo de 50).
+      operationId: consultarFaturasVencidas
+      responses:
+        "200":
+          description: Consulta efetuada com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    example: 1
+                  faturas:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Fatura"
+        "403":
+          $ref: "#/components/responses/ChaveInvalida"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "502":
+          description: Erro na comunicação ou resposta do Moloni ON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+
+  /api/faturas/pdf:
+    get:
+      security:
+        - ApiKeyInterna: []
+      summary: Obter o PDF de uma fatura finalizada
+      description: >
+        Pede ao Moloni ON que gere o PDF e devolve o ficheiro.
+      operationId: obterPdfFatura
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: documentId da fatura.
+          schema:
+            type: integer
+            minimum: 1
+          example: 1253830
+      responses:
+        "200":
+          description: Ficheiro PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Identificador inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "404":
+          description: Fatura não encontrada (FATURA_INEXISTENTE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "409":
+          description: A fatura ainda é um rascunho (FATURA_NAO_FINALIZADA)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "503":
+          description: O PDF ainda está a ser gerado (PDF_NAO_PRONTO). Repetir o pedido.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "403":
+          $ref: "#/components/responses/ChaveInvalida"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "502":
+          description: Erro na comunicação ou resposta do Moloni ON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+
+  /api/recibos:
+    post:
+      security:
+        - ApiKeyInterna: []
+      summary: Criar o recibo de uma fatura
+      description: >
+        Regista o pagamento, total ou parcial, de uma fatura finalizada. É irreversível.
+        Antes de repetir um pedido sem resposta, consultar o estado da fatura.
+      operationId: criarRecibo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NovoRecibo"
+      responses:
+        "201":
+          description: Recibo criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recibo"
+        "400":
+          description: Pedido inválido (PEDIDO_INVALIDO, METODO_INVALIDO ou VALOR_INVALIDO)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "404":
+          description: Fatura não encontrada (FATURA_INEXISTENTE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "409":
+          description: Fatura por finalizar, cancelada ou já paga (FATURA_NAO_FINALIZADA, FATURA_CANCELADA ou FATURA_JA_PAGA)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
+        "403":
+          $ref: "#/components/responses/ChaveInvalida"
+        "500":
+          $ref: "#/components/responses/ErroInterno"
+        "502":
+          description: Erro na comunicação ou resposta do Moloni ON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erro"
 
 components:
   responses:
@@ -241,6 +580,23 @@ components:
         stockMinimo:
           type: number
           example: 0
+        preco:
+          type: number
+          description: Preço unitário sem IVA.
+          example: 12
+        taxId:
+          type: integer
+          nullable: true
+          example: 26090
+        taxaIVA:
+          type: number
+          nullable: true
+          description: Percentagem.
+          example: 23
+        warehouseId:
+          type: integer
+          nullable: true
+          example: 507
 
     DetalheStockProduto:
       type: object
@@ -307,6 +663,247 @@ components:
         reference:
           type: string
           example: dr
+        hasStock:
+          type: boolean
+          example: true
+        preco:
+          type: number
+          description: Preço unitário sem IVA.
+          example: 12
+        taxId:
+          type: integer
+          nullable: true
+          example: 26090
+        taxaIVA:
+          type: number
+          nullable: true
+          description: Percentagem.
+          example: 23
+        warehouseId:
+          type: integer
+          nullable: true
+          example: 507
+
+    NovoCliente:
+      type: object
+      required: [nif, nome]
+      properties:
+        nif:
+          type: string
+          example: "123456789"
+        nome:
+          type: string
+          example: Cliente de Teste
+        email:
+          type: string
+          example: cliente@example.com
+        telefone:
+          type: string
+          example: "910000000"
+        morada:
+          type: string
+          example: Rua de Teste 1
+        codigoPostal:
+          type: string
+          example: 4900-000
+        cidade:
+          type: string
+          example: Viana do Castelo
+
+    NovaFatura:
+      type: object
+      required: [customerId, referencia, linhas]
+      properties:
+        customerId:
+          type: integer
+          example: 420930
+        referencia:
+          type: string
+          maxLength: 50
+          description: Identificador da ordem de serviço no Mendix. Tem de ser único.
+          example: OS-2026-001
+        diasVencimento:
+          type: integer
+          minimum: 0
+          maximum: 365
+          default: 30
+          example: 30
+        descontoGlobal:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Percentagem.
+          example: 0
+        notas:
+          type: string
+          nullable: true
+          example: null
+        linhas:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/LinhaFatura"
+
+    LinhaFatura:
+      type: object
+      required: [productId, quantidade]
+      properties:
+        productId:
+          type: integer
+          example: 363517
+        quantidade:
+          type: number
+          description: Maior que zero.
+          example: 1
+        preco:
+          type: number
+          nullable: true
+          minimum: 0
+          description: Preço unitário sem IVA. Se faltar, é usado o do catálogo.
+          example: 12
+        desconto:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: Percentagem.
+          example: 0
+        warehouseId:
+          type: integer
+          nullable: true
+          description: Armazém de onde sai a peça.
+          example: 507
+        descricao:
+          type: string
+          nullable: true
+          example: null
+
+    IdentificadorFatura:
+      type: object
+      required: [documentId]
+      properties:
+        documentId:
+          type: integer
+          example: 1253830
+
+    NovoRecibo:
+      type: object
+      required: [documentId, metodo]
+      properties:
+        documentId:
+          type: integer
+          description: documentId da fatura.
+          example: 1253830
+        metodo:
+          type: string
+          description: Nome do método no Moloni ON. Na empresa de teste, Dinheiro, Cartão ou Transferência bancária.
+          example: Dinheiro
+        valor:
+          type: number
+          nullable: true
+          description: Se faltar, é pago todo o valor em falta.
+          example: 14.76
+
+    Fatura:
+      type: object
+      properties:
+        documentId:
+          type: integer
+          example: 1253830
+        numero:
+          type: integer
+          nullable: true
+          description: null enquanto for rascunho.
+          example: 3
+        estado:
+          type: string
+          enum: [Rascunho, Finalizada, Paga, Cancelada]
+          example: Paga
+        referencia:
+          type: string
+          nullable: true
+          example: OS-2026-001
+        customerId:
+          type: integer
+          example: 420930
+        cliente:
+          type: string
+          example: Cliente de Teste
+        dataEmissao:
+          type: string
+          format: date-time
+          example: "2026-12-20T15:00:00.000Z"
+        dataVencimento:
+          type: string
+          format: date
+          example: "2027-01-19"
+        totalSemIVA:
+          type: number
+          example: 12
+        totalIVA:
+          type: number
+          example: 2.76
+        totalComIVA:
+          type: number
+          example: 14.76
+        valorPago:
+          type: number
+          example: 14.76
+        valorEmFalta:
+          type: number
+          example: 0
+
+    Recibo:
+      type: object
+      properties:
+        documentId:
+          type: integer
+          example: 1291346
+        numero:
+          type: integer
+          example: 2
+        data:
+          type: string
+          format: date-time
+          example: "2026-12-27T14:06:35.000Z"
+        valor:
+          type: number
+          example: 14.76
+        metodo:
+          type: string
+          example: Dinheiro
+        faturaDocumentId:
+          type: integer
+          example: 1253830
+        estadoFatura:
+          type: string
+          enum: [Finalizada, Paga]
+          example: Paga
+
+    ErroClienteExistente:
+      type: object
+      properties:
+        erro:
+          type: string
+          example: Já existe um cliente com este NIF.
+        codigo:
+          type: string
+          example: CLIENTE_EXISTENTE
+        cliente:
+          $ref: "#/components/schemas/Cliente"
+
+    ErroFaturaFinalizada:
+      type: object
+      properties:
+        erro:
+          type: string
+          example: Já existe uma fatura finalizada com esta referência.
+        codigo:
+          type: string
+          example: FATURA_JA_FINALIZADA
+        documentId:
+          type: integer
+          example: 1253830
 
     Erro:
       type: object
@@ -316,5 +913,9 @@ components:
           example: Não foi possível consultar os produtos.
         codigo:
           type: string
-          description: Presente nos erros classificados do Moloni ON e nos erros internos.
+          description: Presente nos erros classificados do Moloni ON, nos erros internos e em todos os erros das operações de criação e de faturação.
           example: MOLONI_AUTENTICACAO
+        detalhe:
+          type: string
+          description: Motivo indicado pelo Moloni ON, quando existe. Só nas operações de criação e de faturação.
+          example: "customerId: The customer provided does not exist for this company"

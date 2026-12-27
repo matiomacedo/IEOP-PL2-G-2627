@@ -237,7 +237,8 @@
     "timezone": "Europe/Lisbon",
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none",
-    "saveManualExecutions": false
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
   },
   "pinData": {},
   "versionId": "ce857b58-aced-59ac-850d-32d86d42a0a7"

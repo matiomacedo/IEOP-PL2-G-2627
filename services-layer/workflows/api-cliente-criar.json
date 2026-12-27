@@ -1,0 +1,386 @@
+{
+  "id": "SLapiClienteNovo",
+  "name": "API - POST /api/clientes",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "591f9997-e671-5d87-a856-c2ace20a4f53",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clientes",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SLchaveInterna01",
+          "name": "Services Layer X-API-Key"
+        }
+      },
+      "id": "4aefd40e-0185-5efb-adf5-9683dde0ef86",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst corpo = $input.first().json.body ?? {};\nconst texto = (v) => (v === undefined || v === null ? \"\" : String(v).trim());\n\nfunction nifValido(nif) {\n  if (!/^\\d{9}$/.test(nif)) return false;\n  const soma = [...nif.slice(0, 8)].reduce((total, d, i) => total + Number(d) * (9 - i), 0);\n  const resto = soma % 11;\n  return Number(nif[8]) === (resto < 2 ? 0 : 11 - resto);\n}\n\nconst nif = texto(corpo.nif).replace(/\\s/g, \"\");\nconst nome = texto(corpo.nome);\nconst email = texto(corpo.email);\nif (!nifValido(nif)) return recusar(400, \"PEDIDO_INVALIDO\", \"O campo nif deve ser um NIF português válido.\");\nif (!nome) return recusar(400, \"PEDIDO_INVALIDO\", \"O campo nome é obrigatório.\");\nif (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return recusar(400, \"PEDIDO_INVALIDO\", \"O campo email é inválido.\");\n\nconst cliente = { vat: nif, name: nome };\nconst opcionais = { email, phone: texto(corpo.telefone), address: texto(corpo.morada), zipCode: texto(corpo.codigoPostal), city: texto(corpo.cidade) };\nfor (const [campo, valor] of Object.entries(opcionais)) if (valor) cliente[campo] = valor;\n\nreturn [{ json: { cliente, query: `\n  query ($companyId: Int!, $nif: String!) {\n    customers(companyId: $companyId, options: { search: { field: vat, value: $nif }, pagination: { page: 1, qty: 50 } }) {\n      errors { field msg }\n      data { customerId name vat number }\n    }\n    customerNextNumber(companyId: $companyId) { errors { field msg } data }\n  }`, variables: { nif } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Validar pedido",
+      "id": "e6f4b6fe-1fab-5152-b003-031a97dd2e8f",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Pedido válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a827ae87-ea60-5bd5-a4d0-b8b1309110d4",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0354a783-0666-5b9c-9198-4fdbe77310c1",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Procurar cliente",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f33cd61a-10a0-5220-af34-904c8da9f9fc",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível criar o cliente.\");\n\nconst { cliente } = $(\"Validar pedido\").first().json;\nconst clientes = r.data.customers?.data;\nconst numero = r.data.customerNextNumber?.data;\nif (!Array.isArray(clientes) || !numero) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\n\n// A pesquisa do Moloni ON também devolve NIF parciais.\nconst existente = clientes.find((c) => c.vat === cliente.vat);\nif (existente) return recusar(409, \"CLIENTE_EXISTENTE\", \"Já existe um cliente com este NIF.\", { cliente: existente });\n\n// Portugal e português na empresa de teste do Moloni ON.\nreturn [{ json: { query: `\n  mutation ($companyId: Int!, $data: CustomerInsert!) {\n    customerCreate(companyId: $companyId, data: $data) {\n      errors { field msg }\n      data { customerId name vat number }\n    }\n  }`, variables: { data: { ...cliente, number: String(numero), countryId: 1, languageId: 1 } } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Preparar criação",
+      "id": "7aa4e5e5-7dae-5cca-9ece-491176e15669",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Criar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "18f30293-32c2-5185-9113-c209374d9525",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "37eebb16-993f-5f18-9728-0732d67ae286",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Criar cliente",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "eaa967db-50e7-5398-bc2f-ffec1306d1b9",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível criar o cliente.\");\nconst cliente = r.data.customerCreate?.data;\nif (!cliente?.customerId) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\nreturn [{ json: { estado: 201, corpo: cliente } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Formatar resposta",
+      "id": "4f6c8a34-3ef1-56db-a45d-68481fcc4d04",
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {
+          "responseCode": "={{ $json.estado }}"
+        }
+      },
+      "id": "91a9c7d2-7e0d-541a-abc1-5a5a00254ec4",
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "name": "Erro interno",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ erro: \"Ocorreu um erro interno no servidor.\", codigo: \"ERRO_INTERNO\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "0966e9aa-cfe8-57e9-8c74-082945fa5a0f",
+      "position": [
+        2160,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Pedido válido?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido válido?": {
+      "main": [
+        [
+          {
+            "node": "Procurar cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procurar cliente": {
+      "main": [
+        [
+          {
+            "node": "Preparar criação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar criação": {
+      "main": [
+        [
+          {
+            "node": "Criar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar?": {
+      "main": [
+        [
+          {
+            "node": "Criar cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar cliente": {
+      "main": [
+        [
+          {
+            "node": "Formatar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
+  },
+  "pinData": {},
+  "versionId": "898b26b9-75ca-5db6-a852-4eb668516d56"
+}

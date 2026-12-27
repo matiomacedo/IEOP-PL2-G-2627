@@ -1,0 +1,92 @@
+{
+  "id": "SLerroNotificar1",
+  "name": "Aviso de erro nos workflows",
+  "nodes": [
+    {
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "36adec9e-1e96-5ea6-a3a9-80881281a152"
+    },
+    {
+      "name": "Montar aviso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { workflow, execution, trigger } = $input.first().json;\nconst erro = execution?.error ?? trigger?.error ?? {};\nconst quando = DateTime.now().setZone(\"Europe/Lisbon\").toFormat(\"dd/MM/yyyy HH:mm\");\n\nreturn [{\n  json: {\n    assunto: `Erro no workflow: ${workflow?.name ?? \"desconhecido\"}`,\n    corpo: [\n      `O workflow «${workflow?.name ?? \"desconhecido\"}» falhou a ${quando}.`,\n      `Nó: ${execution?.lastNodeExecuted ?? erro.node?.name ?? \"desconhecido\"}`,\n      `Erro: ${String(erro.message ?? \"sem mensagem\").slice(0, 500)}`,\n    ].join(\"\\n\"),\n  },\n}];"
+      },
+      "id": "34057ca2-ffda-5c5c-b79d-7e96aba12e28"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.brevo.com/v3/smtp/email",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sender: { name: \"Erros da Services Layer\", email: \"PREENCHER_EMAIL_REMETENTE\" }, to: [{ email: \"PREENCHER_EMAIL_GESTOR\" }], subject: $json.assunto, textContent: $json.corpo }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "64fa9295-d986-5184-95be-20b5e0b2cf17",
+      "name": "Enviar e-mail (Brevo)",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SLchaveBrevo0001",
+          "name": "Brevo API Key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Montar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar aviso": {
+      "main": [
+        [
+          {
+            "node": "Enviar e-mail (Brevo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Lisbon",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false
+  },
+  "pinData": {},
+  "versionId": "1d47687b-fe7d-5b37-bea3-e3098882c14a"
+}
