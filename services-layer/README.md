@@ -150,7 +150,7 @@ O stock individual usa um parâmetro de consulta porque o n8n acrescenta o ident
 ### Percurso de faturação
 
 1. `GET /api/clientes?nif=...` e, se não existir, `POST /api/clientes`. Guardar `customerId`.
-2. `POST /api/faturas`, com a ordem de serviço em `referencia`. Guardar `documentId`. Repetir o pedido com a mesma referência atualiza o rascunho, sem criar outro.
+2. `POST /api/faturas`, com a ordem de serviço em `referencia`. Guardar `documentId`. Repetir o pedido com a mesma referência atualiza o rascunho, sem criar outro. Usar referências de comprimento fixo (`OS-2026-001`), porque a pesquisa do Moloni ON é parcial.
 3. `POST /api/faturas/finalizar`. O stock é descontado neste momento.
 4. `GET /api/faturas/pdf?id=...`.
 5. `POST /api/recibos`, quando o cliente pagar. Só aceita faturas finalizadas. Se o pedido ficar sem resposta, consultar a fatura antes de o repetir.
@@ -277,7 +277,7 @@ Os scripts `testarMoloni.js` e `testarProdutos.js` consultam diretamente o Molon
 
 Resultados de 27 de dezembro de 2026, com n8n 2.46.4 local:
 
-- Contrato, contra o simulador: 100 de 100 casos.
+- Contrato, contra o simulador: 101 de 101 casos.
 - Moloni ON real: consultas, criação de um cliente, rascunho, atualização, finalização (Fatura 2026/4), PDF e recibo. O stock do Filtro de ar passou de 8 para 7.
 - Automações, contra o simulador do Moloni ON e do Brevo: stock baixo, pagamentos em atraso e e-mail de erro com o Moloni ON a responder HTTP 500.
 

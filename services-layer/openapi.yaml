@@ -326,7 +326,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Erro"
         "409":
-          description: Já existe uma fatura finalizada com esta referência (FATURA_JA_FINALIZADA)
+          description: Já existe uma fatura finalizada com esta referência (FATURA_JA_FINALIZADA, com documentId) ou há demasiadas referências semelhantes (REFERENCIA_AMBIGUA)
           content:
             application/json:
               schema:
