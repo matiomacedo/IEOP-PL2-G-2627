@@ -55,6 +55,8 @@ node --env-file=.env scripts/prepararImportacao.js
 | `N8N_ENDPOINT_WEBHOOK` | Prefixo dos endpoints; `api` mantém os caminhos `/api/`      |
 | `MOLONI_API_URL`       | Endereço da API GraphQL do Moloni ON                         |
 | `MOLONI_COMPANY_ID`    | Identificador da empresa no Moloni ON, aplicado aos workflows |
+| `ALERTA_EMAIL_REMETENTE` | Remetente dos avisos, verificado no Brevo |
+| `ALERTA_EMAIL_GESTOR`  | Destinatário dos avisos                              |
 
 O script grava os workflows prontos a importar em `.importacao/`.
 
@@ -74,7 +76,9 @@ n8n_cli() {
 
 n8n_cli import:credentials --input=/tmp/credenciais.json
 n8n_cli import:workflow --separate --input=/tmp/workflows
-for id in SLmoloniGraphql1 SLapiHealth00001 SLapiProdutos001 SLapiStockTodos1 SLapiStockUm0001 SLapiClientes001 siq7TIRggv38M2An; do
+for id in SLerroNotificar1 SLmoloniGraphql1 SLapiHealth00001 SLapiProdutos001 SLapiStockTodos1 SLapiStockUm0001 \
+  SLapiClientes001 SLapiClienteNovo SLapiFaturaNova1 SLapiFaturaUma01 SLapiFaturaFinal SLapiFaturaPdf01 SLapiVencidas001 \
+  SLapiRecibo00001 siq7TIRggv38M2An SLalertaVencidas; do
   n8n_cli publish:workflow --id="$id"
 done
 
@@ -82,23 +86,45 @@ docker run -d --name services-layer --env-file .env -p 5678:5678 \
   -v n8n_dados:/home/node/.n8n "$IMAGEM"
 ```
 
-A Services Layer fica disponível em `http://localhost:5678`. A importação inclui o workflow de alerta de stock, publicado para executar às 9h.
+A Services Layer fica disponível em `http://localhost:5678`. A importação inclui também as automações da secção 5.
 
 ### Alojamento em Render free e Supabase
 
 O plano gratuito do Render não tem acesso por shell nem tarefas pontuais, pelo que a importação é feita a partir de um computador, ligado à mesma base de dados. A ordem é importante: uma instância nova aceita a criação do proprietário sem autenticação, e quem a fizer primeiro fica com o controlo do n8n.
 
-1. Criar o projeto no Supabase e retirar os comentários das variáveis `DB_*` em `.env`. Se a ligação direta falhar por exigir IPv6, usar os dados do *session pooler*.
-2. Arrancar o n8n localmente com esse `.env` (sem o volume `n8n_dados`) e criar o proprietário em `http://localhost:5678`, **antes** de criar o serviço no Render.
-3. Importar e publicar com os comandos da secção anterior, sem o volume `n8n_dados`, e parar o n8n local.
-4. Criar o *web service* no Render a partir da imagem, com as mesmas variáveis de `.env` (incluindo `N8N_ENCRYPTION_KEY`) e as variáveis marcadas «Apenas no Render».
-5. Configurar um serviço externo (por exemplo, cron-job.org) para chamar `GET /healthz` a cada 10 minutos. O Render adormece o serviço ao fim de 15 minutos sem tráfego, o que pararia o agendamento das 9h.
+1. Criar o projeto no Supabase, retirar os comentários das variáveis `DB_*` em `.env` e preenchê-las com os dados do *session pooler* (porto 5432).
+2. Descarregar o certificado do Supabase: `curl -fo supabase-ca.crt https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt`.
+3. Arrancar localmente com `docker compose up -d` e criar o proprietário em `http://localhost:5678`, **antes** de criar o serviço no Render.
+4. Preparar os workflows com `prepararImportacao.js`, importar, publicar e parar o n8n local:
 
-Depois de importar ou publicar novamente, reiniciar o serviço no Render. Após um arranque, `/healthz` pode responder antes de os endpoints `/api/` ficarem registados, pelo que os consumidores devem tolerar um 404 temporário.
+```bash
+n8n_cli() {
+  docker compose run --rm --no-deps \
+    -v "$PWD/credenciais.json:/tmp/credenciais.json:ro" \
+    -v "$PWD/.importacao:/tmp/workflows:ro" n8n "$@"
+}
 
-Limitações do plano gratuito: as 750 horas mensais do Render cobrem apenas um serviço ligado todo o mês, os portos 25, 465 e 587 estão bloqueados (por isso o alerta usa a API HTTP do Brevo) e os projetos gratuitos do Supabase podem ser pausados por pouca atividade.
+n8n_cli import:credentials --input=/tmp/credenciais.json
+n8n_cli import:workflow --separate --input=/tmp/workflows
+for id in SLerroNotificar1 SLmoloniGraphql1 SLapiHealth00001 SLapiProdutos001 SLapiStockTodos1 SLapiStockUm0001 \
+  SLapiClientes001 SLapiClienteNovo SLapiFaturaNova1 SLapiFaturaUma01 SLapiFaturaFinal SLapiFaturaPdf01 SLapiVencidas001 \
+  SLapiRecibo00001 siq7TIRggv38M2An SLalertaVencidas; do
+  n8n_cli publish:workflow --id="$id"
+done
+docker compose down
+```
 
-Este percurso foi testado localmente com Docker e PostgreSQL, mas não no Render nem no Supabase. Falta confirmar os limites de memória e as regras do Render sobre chamadas periódicas.
+5. Criar o *web service* no Render a partir da imagem `docker.io/n8nio/n8n:2.46.4` (o Render não aceita `docker.n8n.io`), com as variáveis de `.env` (exceto `MOLONI_*` e `ALERTA_*`), as variáveis marcadas «Apenas no Render» e `DB_POSTGRESDB_SSL_CA` com o conteúdo de `supabase-ca.crt`. Deixar o *health check path* vazio: a verificação do Render espera apenas 5 segundos e, durante o arranque, dava o serviço como falhado.
+
+Depois de importar ou publicar novamente, reiniciar o serviço no Render.
+
+Limitações do plano gratuito:
+
+- O serviço adormece ao fim de 15 minutos sem tráfego. Não é usado um *keep-alive*, porque a política de utilização do Render proíbe contornar restrições de utilização. Os avisos diários só são executados se o serviço estiver acordado a essa hora.
+- O primeiro pedido depois de adormecer espera pelo arranque do n8n. Durante o arranque, o n8n pode responder HTTP 200 com o texto `n8n is starting up. Please wait`, pelo que os consumidores devem confirmar que receberam JSON e repetir o pedido.
+- O n8n atingiu cerca de 494 MB num teste local com o limite de 512 MB do plano.
+- Os portos 25, 465 e 587 estão bloqueados, por isso os avisos usam a API HTTP do Brevo.
+- Os projetos gratuitos do Supabase podem ser pausados por pouca atividade.
 
 ## 5. Endpoints REST implementados
 
@@ -109,10 +135,39 @@ Este percurso foi testado localmente com Docker e PostgreSQL, mas não no Render
 | GET    | `/api/clientes?nif=...`    | Pesquisar clientes por NIF               | Sim          |
 | GET    | `/api/produtos/stock`      | Consultar produtos com controlo de stock | Sim          |
 | GET    | `/api/produtos/stock-detalhe?id=...` | Consultar stock de um produto  | Sim          |
+| POST   | `/api/clientes`            | Criar cliente                            | Sim          |
+| POST   | `/api/faturas`             | Criar ou atualizar o rascunho de uma fatura | Sim       |
+| GET    | `/api/faturas?id=...`      | Consultar o estado e os totais de uma fatura | Sim      |
+| POST   | `/api/faturas/finalizar`   | Finalizar uma fatura (irreversível)      | Sim          |
+| GET    | `/api/faturas/pdf?id=...`  | Obter o PDF de uma fatura finalizada     | Sim          |
+| POST   | `/api/recibos`             | Registar o pagamento de uma fatura (irreversível) | Sim |
+| GET    | `/api/faturas/vencidas`    | Consultar faturas vencidas e por pagar   | Sim          |
 
 O contrato completo da API está documentado no ficheiro `openapi.yaml`.
 
 O stock individual usa um parâmetro de consulta porque o n8n acrescenta o identificador do webhook aos caminhos com parâmetros (`/api/<webhookId>/produtos/:id/stock`).
+
+### Percurso de faturação
+
+1. `GET /api/clientes?nif=...` e, se não existir, `POST /api/clientes`. Guardar `customerId`.
+2. `POST /api/faturas`, com a ordem de serviço em `referencia`. Guardar `documentId`. Repetir o pedido com a mesma referência atualiza o rascunho, sem criar outro.
+3. `POST /api/faturas/finalizar`. O stock é descontado neste momento.
+4. `GET /api/faturas/pdf?id=...`.
+5. `POST /api/recibos`, quando o cliente pagar. Só aceita faturas finalizadas. Se o pedido ficar sem resposta, consultar a fatura antes de o repetir.
+
+O IVA é o configurado em cada produto no Moloni ON. O estado da fatura é `Rascunho`, `Finalizada`, `Paga` ou `Cancelada`. As faturas e os recibos finalizados não podem ser apagados e contam para o limite mensal de documentos do plano do Moloni ON.
+
+### Automações
+
+Os workflows estão em `../RPA/` e enviam e-mail ao gestor pela API do Brevo:
+
+| Workflow | Quando corre | O que envia |
+| --- | --- | --- |
+| `workflow-alerta-stock-baixo.json` | Todos os dias às 9h00 | Peças abaixo do stock mínimo |
+| `workflow-pagamentos-em-atraso.json` | Todos os dias às 9h05 | Faturas vencidas e por pagar; sem nenhuma, não envia |
+| `workflow-erros.json` | Quando outro workflow falha | Workflow, nó e mensagem do erro |
+
+Uma falha do Moloni ON ou da Services Layer faz falhar os avisos diários e gera o e-mail de erro. Nos pedidos do Mendix, os erros classificados do Moloni ON são devolvidos com HTTP 502 e não geram e-mail; apenas os erros inesperados (HTTP 500) o fazem. O aviso corre na mesma instância, pelo que não deteta uma falha total do n8n nem que o serviço está a dormir.
 
 ## 6. Autenticação
 
@@ -197,6 +252,8 @@ Principais códigos utilizados:
 | `MOLONI_RESPOSTA_INVALIDA` | Resposta inválida ou inesperada    |
 | `ERRO_INTERNO`             | Erro inesperado, com HTTP 500      |
 
+As operações de criação e de faturação têm ainda códigos próprios, com HTTP 400, 404, 409 ou 503, descritos em `openapi.yaml` (por exemplo, `CLIENTE_EXISTENTE` e `FATURA_NAO_FINALIZADA`). Nos erros `MOLONI_VALIDACAO` e `MOLONI_OPERACAO`, o campo `detalhe` indica o motivo dado pelo Moloni ON.
+
 Os erros classificados provenientes do Moloni ON são atualmente devolvidos com HTTP 502. Alguns erros de validação de parâmetros e respostas inesperadas são tratados diretamente nos workflows dos endpoints, pelo que podem apresentar outro formato JSON.
 
 Diferenças face à versão Express, para além das indicadas nas secções 5 e 6:
@@ -214,33 +271,33 @@ node scripts/moloniSimulado.js 4010
 node scripts/testarContrato.js http://localhost:5678 "$INTERNAL_API_KEY"
 ```
 
-Para estes testes, antes de preparar os workflows, `MOLONI_API_URL` deve apontar para o simulador (`http://host.docker.internal:4010/` em Docker) e `MOLONI_COMPANY_ID` deve ser `1`. A credencial do Moloni deve ter o valor `Bearer chave-moloni-simulada`.
+Para estes testes, antes de preparar os workflows, `MOLONI_API_URL` deve apontar para o simulador (`http://host.docker.internal:4010/` em Docker) e `MOLONI_COMPANY_ID` deve ser `1`. A credencial do Moloni deve ter o valor `Bearer chave-moloni-simulada`. Para o PDF, definir também `MOLONI_MEDIA_URL` com o endereço do simulador, sem barra final. Usar uma instância n8n separada, para não substituir os workflows da instância partilhada.
 
 Os scripts `testarMoloni.js` e `testarProdutos.js` consultam diretamente o Moloni ON (`node --env-file=.env.moloni scripts/testarMoloni.js`, com `MOLONI_API_URL`, `MOLONI_API_KEY` e `MOLONI_COMPANY_ID` definidos nesse ficheiro local).
 
-A migração para n8n ainda não foi validada contra o Moloni ON real nem num alojamento remoto. As consultas reais e a prova de conceito de fatura foram realizadas na versão anterior em Express.
+Resultados de 27 de dezembro de 2026, com n8n 2.46.4 local:
+
+- Contrato, contra o simulador: 100 de 100 casos.
+- Moloni ON real: consultas, criação de um cliente, rascunho, atualização, finalização (Fatura 2026/4), PDF e recibo. O stock do Filtro de ar passou de 8 para 7.
+- Automações, contra o simulador do Moloni ON e do Brevo: stock baixo, pagamentos em atraso e e-mail de erro com o Moloni ON a responder HTTP 500.
+
+Os endpoints novos ainda não foram testados no Render.
 
 ## 10. Estado de desenvolvimento
 
 ### Implementado
 
-- Workflows n8n para os cinco endpoints REST.
+- Workflows n8n para os 12 endpoints REST, incluindo clientes, faturas, PDF e recibos.
 - Integração com a API GraphQL do Moloni ON.
 - Autenticação interna por Header Auth.
 - Tratamento e classificação de erros.
 - Contrato OpenAPI.
-- Integração de consulta de stock com o workflow de alerta.
+- Avisos por e-mail de stock baixo, de pagamentos em atraso e de erros.
 
 ### Em desenvolvimento ou previsto
 
-- Criação de clientes através da API REST.
-- Criação e consulta de faturas através de endpoints REST.
-- Recuperação de documentos PDF.
-- Criação de recibos.
 - Integração completa com os microflows do Mendix.
-- Disponibilização da Services Layer num endereço acessível aos restantes componentes em ambiente remoto.
-
-As operações de faturação encontram-se parcialmente exploradas através de scripts de teste, mas ainda não estão disponíveis como endpoints REST.
+- Validação dos endpoints novos na instância do Render.
 
 ## 11. Segurança
 

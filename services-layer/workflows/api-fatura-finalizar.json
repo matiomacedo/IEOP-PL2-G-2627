@@ -1,0 +1,386 @@
+{
+  "id": "SLapiFaturaFinal",
+  "name": "API - POST /api/faturas/finalizar",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "6416aaa5-bcf1-5ade-bc6f-f8e3accb718d",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "faturas/finalizar",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SLchaveInterna01",
+          "name": "Services Layer X-API-Key"
+        }
+      },
+      "id": "f38a6fc7-a508-5b58-9f70-191b09a82fc3",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst inteiro = (v) => Number.isSafeInteger(v) && v > 0 && v <= 2147483647;\nconst { documentId } = $input.first().json.body ?? {};\nif (!inteiro(documentId)) return recusar(400, \"PEDIDO_INVALIDO\", \"O campo documentId deve ser um número inteiro positivo.\");\nreturn [{ json: { query: `\n  query ($companyId: Int!, $documentId: Int!) {\n    invoice(companyId: $companyId, documentId: $documentId) {\n      errors { field msg }\n      data { documentId number status nullified date expirationDate totalValue taxesValue reconciledValue remainingReconciledValue customerId entityName ourReference }\n    }\n  }`, variables: { documentId } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Validar pedido",
+      "id": "5f7fbda6-9e3a-5a08-a2f0-9ea455f95d20",
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "name": "Pedido válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "954ac8db-8d5c-5d6d-a90a-caace9614777",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c959df72-b42d-52c5-b942-06d8c7f30c6f",
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Obter fatura",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "1497040e-842a-56af-9614-e8a6740e9817",
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const arredondar = (valor) => Math.round((valor ?? 0) * 100) / 100;\nfunction formatarFatura(f) {\n  let estado = \"Rascunho\";\n  if (f.nullified) estado = \"Cancelada\";\n  else if (f.status === 1) estado = f.remainingReconciledValue > 0 ? \"Finalizada\" : \"Paga\";\n  return {\n    documentId: f.documentId,\n    // O número de um rascunho é provisório.\n    numero: f.status === 1 ? f.number : null,\n    estado,\n    referencia: f.ourReference,\n    customerId: f.customerId,\n    cliente: f.entityName,\n    dataEmissao: f.date,\n    dataVencimento: f.expirationDate,\n    totalSemIVA: arredondar(f.totalValue - f.taxesValue),\n    totalIVA: arredondar(f.taxesValue),\n    totalComIVA: arredondar(f.totalValue),\n    valorPago: arredondar(f.reconciledValue),\n    valorEmFalta: arredondar(f.totalValue - f.reconciledValue),\n  };\n}\nfunction falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível finalizar a fatura.\");\nconst fatura = r.data.invoice?.data;\nif (fatura === undefined) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\nif (!fatura) return recusar(404, \"FATURA_INEXISTENTE\", \"Fatura não encontrada.\");\nif (fatura.nullified) return recusar(409, \"FATURA_CANCELADA\", \"A fatura está cancelada.\");\n// Repetir o pedido não tem efeito: a fatura já finalizada é devolvida sem alterações.\nif (fatura.status === 1) return [{ json: { estado: 200, corpo: formatarFatura(fatura) } }];\n\n// A data de emissão passa a ser a da finalização, para respeitar a ordem da série.\nconst agora = DateTime.now().setZone(\"Europe/Lisbon\");\nconst hoje = agora.toISODate();\nconst data = {\n  documentId: fatura.documentId,\n  date: agora.toUTC().toISO(),\n  expirationDate: fatura.expirationDate > hoje ? fatura.expirationDate : hoje,\n  status: 1,\n};\nreturn [{ json: { query: `\n  mutation ($companyId: Int!, $data: InvoiceUpdate!) {\n    invoiceUpdate(companyId: $companyId, data: $data) {\n      errors { field msg }\n      data { documentId number status nullified date expirationDate totalValue taxesValue reconciledValue remainingReconciledValue customerId entityName ourReference }\n    }\n  }`, variables: { data } } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Preparar finalização",
+      "id": "3c53c13e-4d0c-5665-bbe2-e63391dccfaa",
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "Finalizar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f33e868-ee14-54ba-bc20-e8ab384ca115",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a10c2e0b-afe3-5bf0-a9f4-190c9c10339a",
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "onError": "continueErrorOutput",
+      "name": "Finalizar fatura",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SLmoloniGraphql1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "44bf90f6-e57d-5736-8bbf-0c2182ebad68",
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function falhar(r, erro) {\n  const corpo = { erro, codigo: `MOLONI_${r.tipo}` };\n  if (r.detalhe) corpo.detalhe = r.detalhe;\n  return [{ json: { estado: r.estadoHTTP, corpo } }];\n}\nfunction recusar(estado, codigo, erro, extra = {}) {\n  return [{ json: { estado, corpo: { erro, codigo, ...extra } } }];\n}\nconst arredondar = (valor) => Math.round((valor ?? 0) * 100) / 100;\nfunction formatarFatura(f) {\n  let estado = \"Rascunho\";\n  if (f.nullified) estado = \"Cancelada\";\n  else if (f.status === 1) estado = f.remainingReconciledValue > 0 ? \"Finalizada\" : \"Paga\";\n  return {\n    documentId: f.documentId,\n    // O número de um rascunho é provisório.\n    numero: f.status === 1 ? f.number : null,\n    estado,\n    referencia: f.ourReference,\n    customerId: f.customerId,\n    cliente: f.entityName,\n    dataEmissao: f.date,\n    dataVencimento: f.expirationDate,\n    totalSemIVA: arredondar(f.totalValue - f.taxesValue),\n    totalIVA: arredondar(f.taxesValue),\n    totalComIVA: arredondar(f.totalValue),\n    valorPago: arredondar(f.reconciledValue),\n    valorEmFalta: arredondar(f.totalValue - f.reconciledValue),\n  };\n}\nconst r = $input.first().json;\nif (!r.ok) return falhar(r, \"Não foi possível finalizar a fatura.\");\nconst fatura = r.data.invoiceUpdate?.data;\nif (fatura?.status !== 1) return recusar(502, \"MOLONI_RESPOSTA_INVALIDA\", \"Resposta inesperada do Moloni ON.\");\nreturn [{ json: { estado: 200, corpo: formatarFatura(fatura) } }];"
+      },
+      "onError": "continueErrorOutput",
+      "name": "Formatar resposta",
+      "id": "cf1bd202-85b6-58d9-9bd1-b04865aff8f4",
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {
+          "responseCode": "={{ $json.estado }}"
+        }
+      },
+      "id": "07957f89-3b92-538e-9642-5327f0c1cdd3",
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "name": "Erro interno",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ erro: \"Ocorreu um erro interno no servidor.\", codigo: \"ERRO_INTERNO\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "323a2820-8f80-5194-8a54-bafbce39d7bc",
+      "position": [
+        2160,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Pedido válido?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido válido?": {
+      "main": [
+        [
+          {
+            "node": "Obter fatura",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter fatura": {
+      "main": [
+        [
+          {
+            "node": "Preparar finalização",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar finalização": {
+      "main": [
+        [
+          {
+            "node": "Finalizar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalizar?": {
+      "main": [
+        [
+          {
+            "node": "Finalizar fatura",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalizar fatura": {
+      "main": [
+        [
+          {
+            "node": "Formatar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
+  },
+  "pinData": {},
+  "versionId": "748a65aa-9d11-5b73-919b-29d38f935375"
+}

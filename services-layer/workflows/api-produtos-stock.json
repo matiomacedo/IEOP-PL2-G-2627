@@ -31,7 +31,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "return [{ json: { query: `\n  query ($companyId: Int!) {\n    products(companyId: $companyId) {\n      errors { field msg }\n      data { productId name reference hasStock stock minStock }\n    }\n  }`, variables: {} } }];"
+        "jsCode": "return [{ json: { query: `\n  query ($companyId: Int!) {\n    products(companyId: $companyId) {\n      errors { field msg }\n      data { productId name reference hasStock stock minStock price warehouse { warehouseId } taxes { tax { taxId value type } } }\n    }\n  }`, variables: {} } }];"
       },
       "id": "17a1ba48-ac63-5eb6-8ca2-b9159ac67af3",
       "position": [
@@ -75,7 +75,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const r = $input.first().json;\nif (!r.ok) {\n  return [{ json: { estado: r.estadoHTTP, corpo: { erro: \"Não foi possível consultar o stock dos produtos.\", codigo: `MOLONI_${r.tipo}` } } }];\n}\n\nconst operacao = r.data?.products;\nif (operacao?.errors?.length) {\n  return [{ json: { estado: 502, corpo: { erro: \"O Moloni ON devolveu erros na consulta de stock.\" } } }];\n}\n\nif (!Array.isArray(operacao?.data)) {\n  return [{ json: { estado: 502, corpo: { erro: \"Resposta inesperada do Moloni ON.\" } } }];\n}\nconst produtos = operacao.data\n  .filter((produto) => produto.hasStock === true)\n  .map((produto) => ({\n    productId: produto.productId,\n    name: produto.name,\n    reference: produto.reference,\n    stockAtual: produto.stock,\n    stockMinimo: produto.minStock,\n  }));\nreturn [{ json: { estado: 200, corpo: { total: produtos.length, produtos } } }];\n"
+        "jsCode": "// Preço sem IVA. O tipo 1 é o IVA em percentagem.\nfunction precoEIVA(produto) {\n  const iva = (produto.taxes || []).map((t) => t.tax).find((t) => t?.type === 1);\n  return {\n    preco: produto.price,\n    taxId: iva?.taxId ?? null,\n    taxaIVA: iva?.value ?? null,\n    warehouseId: produto.warehouse?.warehouseId ?? null,\n  };\n}\n\nconst r = $input.first().json;\nif (!r.ok) {\n  return [{ json: { estado: r.estadoHTTP, corpo: { erro: \"Não foi possível consultar o stock dos produtos.\", codigo: `MOLONI_${r.tipo}` } } }];\n}\n\nconst operacao = r.data?.products;\nif (operacao?.errors?.length) {\n  return [{ json: { estado: 502, corpo: { erro: \"O Moloni ON devolveu erros na consulta de stock.\" } } }];\n}\n\nif (!Array.isArray(operacao?.data)) {\n  return [{ json: { estado: 502, corpo: { erro: \"Resposta inesperada do Moloni ON.\" } } }];\n}\nconst produtos = operacao.data\n  .filter((produto) => produto.hasStock === true)\n  .map((produto) => ({\n    productId: produto.productId,\n    name: produto.name,\n    reference: produto.reference,\n    stockAtual: produto.stock,\n    stockMinimo: produto.minStock,\n    ...precoEIVA(produto),\n  }));\nreturn [{ json: { estado: 200, corpo: { total: produtos.length, produtos } } }];\n"
       },
       "onError": "continueErrorOutput",
       "id": "afab5540-b000-57cc-9be2-0f58950e5a67",
@@ -185,7 +185,8 @@
     "timezone": "Europe/Lisbon",
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none",
-    "saveManualExecutions": false
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
   },
   "pinData": {},
   "versionId": "e7822741-a070-513d-b3b0-660fdb3ceb42"

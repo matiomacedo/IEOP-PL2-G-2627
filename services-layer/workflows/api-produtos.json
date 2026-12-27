@@ -31,7 +31,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "return [{ json: { query: `\n  query ($companyId: Int!) {\n    products(companyId: $companyId) {\n      errors { field msg }\n      data { productId name reference }\n    }\n  }`, variables: {} } }];"
+        "jsCode": "return [{ json: { query: `\n  query ($companyId: Int!) {\n    products(companyId: $companyId) {\n      errors { field msg }\n      data { productId name reference hasStock price warehouse { warehouseId } taxes { tax { taxId value type } } }\n    }\n  }`, variables: {} } }];"
       },
       "id": "e322ab81-782b-5750-8206-484b235fe4a7",
       "position": [
@@ -75,7 +75,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const r = $input.first().json;\nif (!r.ok) {\n  return [{ json: { estado: r.estadoHTTP, corpo: { erro: \"Não foi possível consultar os produtos.\", codigo: `MOLONI_${r.tipo}` } } }];\n}\n\nconst operacao = r.data?.products;\nif (operacao?.errors?.length) {\n  return [{ json: { estado: 502, corpo: { erro: \"O Moloni ON devolveu erros na consulta de produtos.\" } } }];\n}\n\nconst produtos = operacao?.data;\nif (!Array.isArray(produtos)) {\n  return [{ json: { estado: 502, corpo: { erro: \"Resposta inesperada do Moloni ON.\" } } }];\n}\nreturn [{ json: { estado: 200, corpo: { total: produtos.length, produtos } } }];\n"
+        "jsCode": "// Preço sem IVA. O tipo 1 é o IVA em percentagem.\nfunction precoEIVA(produto) {\n  const iva = (produto.taxes || []).map((t) => t.tax).find((t) => t?.type === 1);\n  return {\n    preco: produto.price,\n    taxId: iva?.taxId ?? null,\n    taxaIVA: iva?.value ?? null,\n    warehouseId: produto.warehouse?.warehouseId ?? null,\n  };\n}\n\nconst r = $input.first().json;\nif (!r.ok) {\n  return [{ json: { estado: r.estadoHTTP, corpo: { erro: \"Não foi possível consultar os produtos.\", codigo: `MOLONI_${r.tipo}` } } }];\n}\n\nconst operacao = r.data?.products;\nif (operacao?.errors?.length) {\n  return [{ json: { estado: 502, corpo: { erro: \"O Moloni ON devolveu erros na consulta de produtos.\" } } }];\n}\n\nconst produtos = operacao?.data;\nif (!Array.isArray(produtos)) {\n  return [{ json: { estado: 502, corpo: { erro: \"Resposta inesperada do Moloni ON.\" } } }];\n}\nreturn [{ json: { estado: 200, corpo: {\n  total: produtos.length,\n  produtos: produtos.map((produto) => ({\n    productId: produto.productId,\n    name: produto.name,\n    reference: produto.reference,\n    hasStock: produto.hasStock,\n    ...precoEIVA(produto),\n  })),\n} } }];\n"
       },
       "onError": "continueErrorOutput",
       "id": "f821c7df-57cc-5dab-90d1-574a9316666a",
@@ -185,7 +185,8 @@
     "timezone": "Europe/Lisbon",
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none",
-    "saveManualExecutions": false
+    "saveManualExecutions": false,
+    "errorWorkflow": "SLerroNotificar1"
   },
   "pinData": {},
   "versionId": "53cfa8a4-ec25-57da-ae13-f34431e55c88"

@@ -102,7 +102,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sender: { name: \"Alerta de stock\", email: \"chefep77@gmail.com\" }, to: [{ email: \"chefep77@gmail.com\" }], subject: $json.assunto, textContent: $json.corpo }) }}",
+        "jsonBody": "={{ JSON.stringify({ sender: { name: \"Alerta de stock\", email: \"PREENCHER_EMAIL_REMETENTE\" }, to: [{ email: \"PREENCHER_EMAIL_GESTOR\" }], subject: $json.assunto, textContent: $json.corpo }) }}",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -217,7 +217,8 @@
     "timezone": "Europe/Lisbon",
     "callerPolicy": "workflowsFromSameOwner",
     "executionTimeout": -1,
-    "availableInMCP": false
+    "availableInMCP": false,
+    "errorWorkflow": "SLerroNotificar1"
   },
   "versionId": "b8d8540f-b6c7-4729-a744-b04f5c2c2988",
   "meta": {

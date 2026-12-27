@@ -1,0 +1,157 @@
+{
+  "id": "SLalertaVencidas",
+  "name": "Aviso de pagamentos em atraso",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "cb9764d3-a40a-5ce8-90a6-832854cc84f0",
+      "name": "Execução manual"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9,
+              "triggerAtMinute": 5
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        208
+      ],
+      "id": "7b4bec5a-a8ce-5616-84ae-679ff49b64dc",
+      "name": "Todos os dias às 9h05"
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5678/api/faturas/vencidas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a7a3820a-e668-5d1d-b9f7-d7756ce7027c",
+      "name": "Obter faturas vencidas",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TpMUAxdEuzKt7drZ",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "name": "Montar aviso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { faturas } = $input.first().json;\n// Sem faturas vencidas, o workflow termina aqui e não é enviado nenhum e-mail.\nif (faturas.length === 0) return [];\n\nconst euros = (valor) => `${valor.toFixed(2).replace(\".\", \",\")} €`;\nconst linhas = faturas.map((f) =>\n  `- Fatura ${f.numero} (${f.referencia ?? \"sem referência\"}), ${f.cliente}: ${euros(f.valorEmFalta)} em falta, vencida a ${f.dataVencimento.split(\"-\").reverse().join(\"/\")}`\n);\nconst total = faturas.reduce((soma, f) => soma + f.valorEmFalta, 0);\n\nreturn [{\n  json: {\n    assunto: `Pagamentos em atraso: ${faturas.length} fatura(s)`,\n    corpo: `As seguintes faturas estão vencidas e por pagar:\\n\\n${linhas.join(\"\\n\")}\\n\\nTotal em falta: ${euros(total)}`,\n  },\n}];"
+      },
+      "id": "39d979d7-42ba-5c2e-9729-247daf3a9eb8"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.brevo.com/v3/smtp/email",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sender: { name: \"Pagamentos em atraso\", email: \"PREENCHER_EMAIL_REMETENTE\" }, to: [{ email: \"PREENCHER_EMAIL_GESTOR\" }], subject: $json.assunto, textContent: $json.corpo }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "id": "b278319f-6171-5c74-9a78-149fd02cef76",
+      "name": "Enviar e-mail (Brevo)",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SLchaveBrevo0001",
+          "name": "Brevo API Key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Execução manual": {
+      "main": [
+        [
+          {
+            "node": "Obter faturas vencidas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Todos os dias às 9h05": {
+      "main": [
+        [
+          {
+            "node": "Obter faturas vencidas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter faturas vencidas": {
+      "main": [
+        [
+          {
+            "node": "Montar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar aviso": {
+      "main": [
+        [
+          {
+            "node": "Enviar e-mail (Brevo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Lisbon",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false,
+    "errorWorkflow": "SLerroNotificar1"
+  },
+  "pinData": {},
+  "versionId": "15241c13-d5a0-5a17-8fe8-cbca85ca9062"
+}
