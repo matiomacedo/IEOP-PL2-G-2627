@@ -62,6 +62,10 @@ const casosFaturacao = [
     erro: NAO_CRIOU, codigo: "MOLONI_OPERACAO", detalhe: "customerId: The customer provided does not exist for this company",
   }, { ...FATURA_NOVA, referencia: "OS-2", customerId: 999 }],
 
+  ["referência ambígua não cria fatura", "ok", "/api/faturas", CHAVE, 409, {
+    erro: "Existem demasiadas faturas com referências semelhantes. Use uma referência mais específica.", codigo: "REFERENCIA_AMBIGUA",
+  }, { ...FATURA_NOVA, referencia: "AMBIGUA" }],
+
   ["PDF de um rascunho", "ok", "/api/faturas/pdf?id=204", CHAVE, 409, {
     erro: "Só é possível obter o PDF de uma fatura finalizada.", codigo: "FATURA_NAO_FINALIZADA",
   }],

@@ -76,7 +76,9 @@ function dadosFaturacao(query, v) {
     const data = v.hoje
       ? faturas.map(comFalta).filter((f) => f.status === 1 && f.remainingReconciledValue > 0 && f.expirationDate < v.hoje)
       : faturas.filter((f) => f.ourReference?.includes(v.referencia));
-    r.invoices = { errors: [], data };
+    // Mais resultados parciais do que os que cabem numa página.
+    if (v.referencia === "AMBIGUA") data.push(...Array.from({ length: 51 }, (_, i) => novaFatura(900 + i, { ourReference: `AMBIGUA-${i}` })));
+    r.invoices = { errors: [], data: data.slice(0, 50), options: { pagination: { count: data.length } } };
   }
   if (tem("invoice")) r.invoice = { errors: [], data: comFalta(faturas.find((f) => f.documentId === v.documentId)) ?? null };
   if (tem("invoiceCreate")) {
