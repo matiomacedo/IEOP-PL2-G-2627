@@ -36,8 +36,8 @@ O relatório intermédio, a apresentação e `services-layer/docs/` descrevem a 
 
 ## Estado atual
 
-- Os cinco endpoints de consulta e o contrato OpenAPI estão migrados para n8n e testados contra um simulador do Moloni ON.
-- Falta validar a migração contra o Moloni ON real e publicá-la num alojamento remoto.
-- Faltam os endpoints de criação de clientes, faturas, PDF e recibos, bem como a integração com o Mendix.
+- Os 12 endpoints REST e o contrato OpenAPI estão migrados para n8n e testados contra um simulador do Moloni ON e contra o Moloni ON real.
+- A migração está publicada num alojamento remoto (Render), com endpoints disponíveis no endereço partilhado.
+- Falta a integração completa com o Mendix.
 
 O planeamento está no [GitHub Project do grupo](https://github.com/users/matiomacedo/projects/2), de acesso restrito à equipa.
