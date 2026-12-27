@@ -280,8 +280,7 @@ Resultados de 27 de dezembro de 2026, com n8n 2.46.4 local:
 - Contrato, contra o simulador: 101 de 101 casos.
 - Moloni ON real: consultas, criação de um cliente, rascunho, atualização, finalização (Fatura 2026/4), PDF e recibo. O stock do Filtro de ar passou de 8 para 7.
 - Automações, contra o simulador do Moloni ON e do Brevo: stock baixo, pagamentos em atraso e e-mail de erro com o Moloni ON a responder HTTP 500.
-
-Os endpoints novos ainda não foram testados no Render.
+- Render: consultas, PDF e respostas de erro dos endpoints novos, com o Moloni ON real e sem criar documentos.
 
 ## 10. Estado de desenvolvimento
 
@@ -297,7 +296,6 @@ Os endpoints novos ainda não foram testados no Render.
 ### Em desenvolvimento ou previsto
 
 - Integração completa com os microflows do Mendix.
-- Validação dos endpoints novos na instância do Render.
 
 ## 11. Segurança
 
