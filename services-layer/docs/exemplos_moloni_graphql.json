@@ -13,7 +13,6 @@
     "companyId": 4849,
     "documentSetId_faturas_2026": 5832,
     "customerId_consumidor_final": 415137,
-    "productId_filtro_de_ar": 363517,
     "productCategoryId_servicos": 25020,
     "productCategoryId_pecas": 25021,
     "measurementUnitId_unidade": 25114,
@@ -33,7 +32,18 @@
       "documentId": 1253848,
       "number": 1,
       "relatedDocumentId": 1253830
-    }
+    },
+    "warehouseId_armazem_teste": 507,
+    "productId_ventoinha_cpu": 363517,
+    "productId_manutencao_hora": 363504,
+    "productId_memoria_ram": 363520,
+    "productId_pilha_cmos": 363526,
+    "productId_cabo_sata": 638887,
+    "productId_disco_ssd": 638888,
+    "productId_pasta_termica": 638889,
+    "productId_limpeza_interna": 638890,
+    "customerId_empresa_teste": 658253,
+    "customerId_particular_teste_2": 658256
   },
   "validado_em": "2026-12-20, Explorer docs.molonion.pt (conta TecAssist - ProjetoIEOP)",
   "operacoes": [

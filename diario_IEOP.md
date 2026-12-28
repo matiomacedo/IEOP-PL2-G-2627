@@ -109,6 +109,14 @@
 | | | | | | |
 | **Total da semana** | | **3h30** | | | |
 
+## Semana 11 (21 a 27 de dezembro)
+
+| Tarefa | M | Gonçalo Costa | Gonçalo Rodrigues | Guilherme Barros | Mário Ferreira |
+|---|---|---|---|---|---|
+| Issue #18 | | 1h | | | |
+| | | | | | |
+| **Total da semana** | | **1h** | | | |
+
 ---
 
 ## Modelo para novas semanas
@@ -141,4 +149,5 @@ Atualizado pelo M no fim de cada semana. Será usado no relatório final, que de
 | 3 | | 4h | 18h45 | 7h15 | 4h05 |
 | 4 | | | | | |
 | 10 | | 3h30 | | | |
-| **Total acumulado** | | **18h30** | **24h45** | **12h15** | **7h50** |
+| 11 | | 1h | | | |
+| **Total acumulado** | | **19h30** | **24h45** | **12h15** | **7h50** |
