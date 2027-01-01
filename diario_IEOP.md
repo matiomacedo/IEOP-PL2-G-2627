@@ -109,6 +109,17 @@
 | | | | | | |
 | **Total da semana** | | **3h30** | | | |
 
+## Semana 12 (28 de dezembro de 2026 a 3 de janeiro de 2027)
+
+| Tarefa | M | Gonçalo Costa | Gonçalo Rodrigues | Guilherme Barros | Mário Ferreira |
+|---|---|---|---|---|---|
+| 31/12: Configuração da instância local do n8n 2.46.4 em Docker, com armazenamento independente e preparação das variáveis de ambiente e credenciais | | | | 1h30 | |
+| 31/12: Importação dos 16 workflows e das quatro credenciais, validação do arranque do n8n e verificação da organização dos serviços | | | | 1h15 | |
+| 01/01: Publicação e testes dos endpoints REST de saúde, produtos, stock e clientes, com comunicação ao Moloni ON real | | | | 1h45 | |
+| 01/01: Validação da autenticação, tratamento de pedidos inválidos, consulta de faturas, faturas vencidas e obtenção de um PDF real | | | | 2h | |
+| 01/01: Revisão do contrato OpenAPI, dos testes automáticos existentes e do estado do repositório, com articulação para a integração com o Mendix | | | | 1h15 | |
+| **Total da semana** | | | | **7h45** | |
+
 ---
 
 ## Modelo para novas semanas
@@ -141,4 +152,5 @@ Atualizado pelo M no fim de cada semana. Será usado no relatório final, que de
 | 3 | | 4h | 18h45 | 7h15 | 4h05 |
 | 4 | | | | | |
 | 10 | | 3h30 | | | |
-| **Total acumulado** | | **18h30** | **24h45** | **12h15** | **7h50** |
+| 12 | | | | 7h45 | |
+| **Total acumulado** | | **18h30** | **24h45** | **20h** | **7h50** |
