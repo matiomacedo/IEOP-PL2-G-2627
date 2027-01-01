@@ -113,11 +113,11 @@
 
 | Tarefa | M | Gonçalo Costa | Gonçalo Rodrigues | Guilherme Barros | Mário Ferreira |
 |---|---|---|---|---|---|
-| 31/12: Configuração da instância local do n8n 2.46.4 em Docker, com armazenamento independente e preparação das variáveis de ambiente e credenciais | | | | 1h30 | |
-| 31/12: Importação dos 16 workflows e das quatro credenciais, validação do arranque do n8n e verificação da organização dos serviços | | | | 1h15 | |
-| 01/01: Publicação e testes dos endpoints REST de saúde, produtos, stock e clientes, com comunicação ao Moloni ON real | | | | 1h45 | |
-| 01/01: Validação da autenticação, tratamento de pedidos inválidos, consulta de faturas, faturas vencidas e obtenção de um PDF real | | | | 2h | |
-| 01/01: Revisão do contrato OpenAPI, dos testes automáticos existentes e do estado do repositório, com articulação para a integração com o Mendix | | | | 1h15 | |
+| Configuração da instância local do n8n 2.46.4 em Docker, com armazenamento independente e preparação das variáveis de ambiente e credenciais | | | | 1h30 | |
+| Importação dos 16 workflows e das quatro credenciais, validação do arranque do n8n e verificação da organização dos serviços | | | | 1h15 | |
+| Publicação e testes dos endpoints REST de saúde, produtos, stock e clientes, com comunicação ao Moloni ON real | | | | 1h45 | |
+| Validação da autenticação, tratamento de pedidos inválidos, consulta de faturas, faturas vencidas e obtenção de um PDF real | | | | 2h | |
+| Revisão do contrato OpenAPI, dos testes automáticos existentes e do estado do repositório, com articulação para a integração com o Mendix | | | | 1h15 | |
 | **Total da semana** | | | | **7h45** | |
 
 ---
